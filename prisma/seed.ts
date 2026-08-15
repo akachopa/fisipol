@@ -111,7 +111,7 @@ async function main() {
     }),
   ]);
 
-  const users = await Promise.all([
+  await Promise.all([
     prisma.user.create({
       data: {
         id: IDS.admin,

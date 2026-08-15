@@ -36,16 +36,20 @@ export function ResearchPanel({
   const meta = RESEARCH_STAGES.find((s) => s.key === current) ?? RESEARCH_STAGES[0];
   const section = sections.find((s) => s.stage === current);
   const [content, setContent] = useState(section?.content ?? "");
+  const [seenStage, setSeenStage] = useState(current);
   const [pending, start] = useTransition();
   const [saved, setSaved] = useState(false);
 
-  useEffect(() => {
+  if (current !== seenStage) {
+    setSeenStage(current);
     setContent(section?.content ?? "");
-  }, [section?.content, current]);
+    onContent(section?.content ?? "");
+  }
 
-  useEffect(() => {
-    onContent(content);
-  }, [content, onContent]);
+  function updateContent(next: string) {
+    setContent(next);
+    onContent(next);
+  }
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -93,7 +97,7 @@ export function ResearchPanel({
         <Textarea
           className="mt-4 min-h-56"
           value={content}
-          onChange={(e) => setContent(e.target.value)}
+          onChange={(e) => updateContent(e.target.value)}
           placeholder="Tulis pemikiran Anda di sini. AI bisa membantu, tetapi draf ini milik Anda."
         />
         <div className="mt-3 flex flex-wrap gap-2">
