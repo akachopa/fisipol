@@ -1,0 +1,908 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  SUPER_ADMIN
+  INSTITUTION_ADMIN
+  LECTURER
+  STUDENT
+  RESEARCHER
+  PRACTITIONER
+}
+
+enum WorkspaceType {
+  RESEARCH
+  POLICY
+  SURVEY
+  CASE
+  CLASSROOM
+}
+
+enum WorkspaceStatus {
+  DRAFT
+  ACTIVE
+  COMPLETED
+  ARCHIVED
+}
+
+enum MemberRole {
+  OWNER
+  EDITOR
+  VIEWER
+}
+
+enum EvidenceType {
+  JOURNAL
+  DOCUMENT
+  REPORT
+  NEWS
+  REGULATION
+  STATISTICS
+  SURVEY
+  INTERVIEW
+  OBSERVATION
+  IMAGE
+  URL
+  NOTE
+}
+
+enum Reliability {
+  HIGH
+  MEDIUM
+  LOW
+  UNVERIFIED
+}
+
+enum SurveyStatus {
+  DRAFT
+  PUBLISHED
+  CLOSED
+}
+
+enum QuestionType {
+  SHORT_ANSWER
+  PARAGRAPH
+  MULTIPLE_CHOICE
+  CHECKBOX
+  DROPDOWN
+  SCALE
+  LIKERT
+  YES_NO
+  DATE
+  NUMBER
+  LOCATION
+  MATRIX
+}
+
+enum ResearchStage {
+  TOPIC
+  RESEARCH_QUESTION
+  OBJECTIVES
+  LITERATURE
+  FRAMEWORK
+  VARIABLES
+  METHODOLOGY
+  SAMPLING
+  INSTRUMENT
+  DATA_COLLECTION
+  DATA_ANALYSIS
+  FINDINGS
+  DISCUSSION
+  CONCLUSION
+  RECOMMENDATION
+  PUBLICATION
+}
+
+enum SectionStatus {
+  EMPTY
+  DRAFT
+  REVIEW
+  ACCEPTED
+}
+
+enum AIActionStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  EDITED
+}
+
+enum NotificationType {
+  SURVEY_RESPONSE
+  ASSIGNMENT
+  AI_COMPLETE
+  WORKSPACE_INVITE
+  POLICY_UPDATE
+  COMMENT
+  SYSTEM
+}
+
+enum PublicationType {
+  RESEARCH_REPORT
+  POLICY_BRIEF
+  EXECUTIVE_SUMMARY
+  ACADEMIC_ARTICLE
+  POPULAR_ARTICLE
+  CASE_STUDY
+  PRESENTATION
+  INFOGRAPHIC
+  RESEARCH_SUMMARY
+  DATASET
+}
+
+model Institution {
+  id        String   @id @default(uuid())
+  name      String
+  slug      String   @unique
+  city      String?
+  province  String?
+  plan      String   @default("individual")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  faculties   Faculty[]
+  departments Department[]
+  users       User[]
+  workspaces  Workspace[]
+  issues      Issue[]
+  classrooms  Classroom[]
+  publications Publication[]
+  documents   Document[]
+  evidence    Evidence[]
+  surveys     Survey[]
+  knowledge   KnowledgeItem[]
+}
+
+model Faculty {
+  id            String   @id @default(uuid())
+  institutionId String
+  name          String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  institution Institution  @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  departments Department[]
+  users       User[]
+}
+
+model Department {
+  id            String   @id @default(uuid())
+  institutionId String
+  facultyId     String
+  name          String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  institution Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  faculty     Faculty     @relation(fields: [facultyId], references: [id], onDelete: Cascade)
+  users       User[]
+}
+
+model User {
+  id                  String   @id @default(uuid())
+  email               String   @unique
+  passwordHash        String
+  name                String
+  role                Role     @default(STUDENT)
+  institutionId       String?
+  facultyId           String?
+  departmentId        String?
+  image               String?
+  bio                 String?
+  interests           String   @default("[]")
+  onboardingCompleted Boolean  @default(false)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  institution Institution? @relation(fields: [institutionId], references: [id])
+  faculty     Faculty?     @relation(fields: [facultyId], references: [id])
+  department  Department?  @relation(fields: [departmentId], references: [id])
+
+  ownedWorkspaces   Workspace[]       @relation("WorkspaceOwner")
+  memberships       WorkspaceMember[]
+  activities        Activity[]
+  notifications     Notification[]
+  evidence          Evidence[]
+  documents         Document[]
+  comments          Comment[]
+  surveyResponses   SurveyResponse[]
+  interviews        Interview[]
+  submissions       Submission[]
+  classMemberships  ClassMember[]
+  taughtClasses     Classroom[]       @relation("ClassLecturer")
+  aiConversations   AIConversation[]
+  publications      Publication[]
+  assignmentsCreated Assignment[]
+}
+
+model Workspace {
+  id            String          @id @default(uuid())
+  institutionId String
+  title         String
+  description   String?
+  type          WorkspaceType
+  status        WorkspaceStatus @default(ACTIVE)
+  progress      Int             @default(0)
+  issueId       String?
+  createdById   String
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  institution Institution       @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  issue       Issue?            @relation(fields: [issueId], references: [id])
+  createdBy   User              @relation("WorkspaceOwner", fields: [createdById], references: [id])
+  members     WorkspaceMember[]
+  versions    WorkspaceVersion[]
+  research    ResearchProject?
+  surveys     Survey[]
+  interviews  Interview[]
+  policy      PolicyAnalysis?
+  arguments   ArgumentTree[]
+  classroom   Classroom?
+  evidence    Evidence[]
+  documents   Document[]
+  findings    Finding[]
+  codes       QualCode[]
+  themes      Theme[]
+  conversations AIConversation[]
+  publications Publication[]
+  activities  Activity[]
+  comments    Comment[]
+  knowledge   KnowledgeItem[]
+
+  @@index([institutionId])
+}
+
+model WorkspaceMember {
+  id          String     @id @default(uuid())
+  workspaceId String
+  userId      String
+  role        MemberRole @default(EDITOR)
+  createdAt   DateTime   @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, userId])
+}
+
+model WorkspaceVersion {
+  id          String   @id @default(uuid())
+  workspaceId String
+  label       String
+  snapshot    String
+  createdById String
+  createdAt   DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+model IssueCategory {
+  id    String  @id @default(uuid())
+  slug  String  @unique
+  name  String
+  color String  @default("#4f46e5")
+  issues Issue[]
+}
+
+model Issue {
+  id            String   @id @default(uuid())
+  institutionId String?
+  categoryId    String
+  title         String
+  slug          String   @unique
+  description   String
+  location      String?
+  period        String?
+  tags          String   @default("[]")
+  background    String?
+  actors        String   @default("[]")
+  discussionQs  String   @default("[]")
+  featured      Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  institution Institution?  @relation(fields: [institutionId], references: [id])
+  category    IssueCategory @relation(fields: [categoryId], references: [id])
+  workspaces  Workspace[]
+  evidence    Evidence[]
+}
+
+model ResearchProject {
+  id               String   @id @default(uuid())
+  workspaceId      String   @unique
+  topic            String?
+  problemStatement String?
+  location         String?
+  period           String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  workspace Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  sections  ResearchSection[]
+  questions ResearchQuestion[]
+  objectives ResearchObjective[]
+  variables Variable[]
+}
+
+model ResearchSection {
+  id        String        @id @default(uuid())
+  projectId String
+  stage     ResearchStage
+  title     String
+  content   String        @default("")
+  guidance  String?
+  example   String?
+  status    SectionStatus @default(EMPTY)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  project ResearchProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, stage])
+}
+
+model ResearchQuestion {
+  id        String   @id @default(uuid())
+  projectId String
+  text      String
+  kind      String   @default("utama")
+  order     Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  project ResearchProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+}
+
+model ResearchObjective {
+  id        String   @id @default(uuid())
+  projectId String
+  text      String
+  order     Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  project ResearchProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+}
+
+model Variable {
+  id          String   @id @default(uuid())
+  projectId   String
+  name        String
+  kind        String
+  definition  String?
+  indicator   String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  project ResearchProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+}
+
+model Evidence {
+  id            String       @id @default(uuid())
+  institutionId String
+  workspaceId   String?
+  issueId       String?
+  title         String
+  type          EvidenceType
+  source        String?
+  author        String?
+  year          Int?
+  url           String?
+  filePath      String?
+  description   String?
+  tags          String       @default("[]")
+  reliability   Reliability  @default(UNVERIFIED)
+  relevantTo    String?
+  citation      String?
+  createdById   String
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  institution Institution    @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  workspace   Workspace?     @relation(fields: [workspaceId], references: [id])
+  issue       Issue?         @relation(fields: [issueId], references: [id])
+  createdBy   User           @relation(fields: [createdById], references: [id])
+  links       EvidenceLink[]
+  quotes      Quote[]
+}
+
+model EvidenceLink {
+  id         String   @id @default(uuid())
+  evidenceId String
+  targetType String
+  targetId   String
+  createdAt  DateTime @default(now())
+
+  evidence Evidence @relation(fields: [evidenceId], references: [id], onDelete: Cascade)
+
+  @@index([targetType, targetId])
+}
+
+model Document {
+  id            String   @id @default(uuid())
+  institutionId String
+  workspaceId   String?
+  title         String
+  kind          String   @default("referensi")
+  filePath      String?
+  url           String?
+  description   String?
+  tags          String   @default("[]")
+  createdById   String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  institution Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  workspace   Workspace?  @relation(fields: [workspaceId], references: [id])
+  createdBy   User        @relation(fields: [createdById], references: [id])
+}
+
+model Survey {
+  id            String       @id @default(uuid())
+  institutionId String
+  workspaceId   String?
+  title         String
+  description   String?
+  slug          String       @unique
+  status        SurveyStatus @default(DRAFT)
+  anonymous     Boolean      @default(true)
+  createdById   String
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  institution Institution      @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  workspace   Workspace?       @relation(fields: [workspaceId], references: [id])
+  sections    SurveySection[]
+  questions   SurveyQuestion[]
+  responses   SurveyResponse[]
+}
+
+model SurveySection {
+  id          String   @id @default(uuid())
+  surveyId    String
+  title       String
+  description String?
+  order       Int      @default(0)
+
+  survey    Survey           @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  questions SurveyQuestion[]
+}
+
+model SurveyQuestion {
+  id          String       @id @default(uuid())
+  surveyId    String
+  sectionId   String?
+  type        QuestionType
+  prompt      String
+  required    Boolean      @default(false)
+  options     String       @default("[]")
+  helpText    String?
+  logic       String?
+  order       Int          @default(0)
+
+  survey    Survey         @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  section   SurveySection? @relation(fields: [sectionId], references: [id])
+  answers   SurveyAnswer[]
+}
+
+model SurveyResponse {
+  id        String   @id @default(uuid())
+  surveyId  String
+  userId    String?
+  respondent String?
+  location  String?
+  createdAt DateTime @default(now())
+
+  survey  Survey         @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  user    User?          @relation(fields: [userId], references: [id])
+  answers SurveyAnswer[]
+}
+
+model SurveyAnswer {
+  id         String @id @default(uuid())
+  responseId String
+  questionId String
+  value      String
+
+  response SurveyResponse @relation(fields: [responseId], references: [id], onDelete: Cascade)
+  question SurveyQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+}
+
+model Interview {
+  id           String   @id @default(uuid())
+  workspaceId  String
+  respondent   String
+  date         DateTime?
+  location     String?
+  interviewer  String?
+  audioPath    String?
+  transcript   String?
+  notes        String?
+  consent      Boolean  @default(false)
+  tags         String   @default("[]")
+  guide        String?
+  kind         String   @default("wawancara")
+  createdById  String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdBy User      @relation(fields: [createdById], references: [id])
+  quotes    Quote[]
+}
+
+model QualCode {
+  id          String   @id @default(uuid())
+  workspaceId String
+  name        String
+  color       String   @default("#6366f1")
+  description String?
+  themeId     String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  theme     Theme?        @relation(fields: [themeId], references: [id])
+  quotes    Quote[]
+}
+
+model Theme {
+  id          String   @id @default(uuid())
+  workspaceId String
+  name        String
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  codes     QualCode[]
+  findings  Finding[]
+}
+
+model Quote {
+  id          String   @id @default(uuid())
+  evidenceId  String?
+  interviewId String?
+  codeId      String?
+  text        String
+  speaker     String?
+  createdAt   DateTime @default(now())
+
+  evidence  Evidence?  @relation(fields: [evidenceId], references: [id])
+  interview Interview? @relation(fields: [interviewId], references: [id])
+  code      QualCode?  @relation(fields: [codeId], references: [id])
+}
+
+model Finding {
+  id          String   @id @default(uuid())
+  workspaceId String
+  themeId     String?
+  title       String
+  statement   String
+  insight     String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  theme     Theme?    @relation(fields: [themeId], references: [id])
+}
+
+model PolicyAnalysis {
+  id          String   @id @default(uuid())
+  workspaceId String   @unique
+  issueTitle  String
+  definition  String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace    Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  nodes        ProblemNode[]
+  stakeholders Stakeholder[]
+  alternatives PolicyAlternative[]
+  evaluations  PolicyEvaluation[]
+}
+
+model ProblemNode {
+  id        String  @id @default(uuid())
+  policyId  String
+  kind      String
+  label     String
+  x         Float   @default(0)
+  y         Float   @default(0)
+  parentId  String?
+
+  policy PolicyAnalysis @relation(fields: [policyId], references: [id], onDelete: Cascade)
+}
+
+model Stakeholder {
+  id         String @id @default(uuid())
+  policyId   String
+  name       String
+  interest   Int    @default(50)
+  influence  Int    @default(50)
+  position   String @default("netral")
+  impact     String?
+  strategy   String?
+
+  policy PolicyAnalysis @relation(fields: [policyId], references: [id], onDelete: Cascade)
+}
+
+model PolicyAlternative {
+  id              String @id @default(uuid())
+  policyId        String
+  title           String
+  benefits        String?
+  risks           String?
+  cost            String?
+  feasibility     Int    @default(50)
+  difficulty      Int    @default(50)
+  expectedImpact  Int    @default(50)
+
+  policy PolicyAnalysis @relation(fields: [policyId], references: [id], onDelete: Cascade)
+}
+
+model PolicyEvaluation {
+  id             String @id @default(uuid())
+  policyId       String
+  alternativeId  String?
+  criterion      String
+  score          Int
+  note           String?
+
+  policy PolicyAnalysis @relation(fields: [policyId], references: [id], onDelete: Cascade)
+}
+
+model ArgumentTree {
+  id          String   @id @default(uuid())
+  workspaceId String
+  title       String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  claims    Claim[]
+}
+
+model Claim {
+  id          String  @id @default(uuid())
+  treeId      String
+  statement   String
+  reasoning   String?
+  response    String?
+  conclusion  String?
+  parentId    String?
+
+  tree     ArgumentTree      @relation(fields: [treeId], references: [id], onDelete: Cascade)
+  counters CounterArgument[]
+}
+
+model CounterArgument {
+  id      String @id @default(uuid())
+  claimId String
+  text    String
+
+  claim Claim @relation(fields: [claimId], references: [id], onDelete: Cascade)
+}
+
+model Classroom {
+  id            String   @id @default(uuid())
+  institutionId String
+  workspaceId   String?  @unique
+  name          String
+  course        String?
+  semester      String?
+  lecturerId    String
+  inviteCode    String   @unique
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  institution Institution   @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  workspace   Workspace?    @relation(fields: [workspaceId], references: [id])
+  lecturer    User          @relation("ClassLecturer", fields: [lecturerId], references: [id])
+  members     ClassMember[]
+  cases       CaseStudy[]
+  assignments Assignment[]
+}
+
+model ClassMember {
+  id        String   @id @default(uuid())
+  classId   String
+  userId    String
+  createdAt DateTime @default(now())
+
+  classroom Classroom @relation(fields: [classId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([classId, userId])
+}
+
+model CaseStudy {
+  id          String   @id @default(uuid())
+  classId     String
+  title       String
+  background  String?
+  problem     String?
+  actors      String   @default("[]")
+  timeline    String?
+  context     String?
+  questions   String   @default("[]")
+  assignment  String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  classroom Classroom  @relation(fields: [classId], references: [id], onDelete: Cascade)
+  roles     RolePlay[]
+}
+
+model RolePlay {
+  id          String  @id @default(uuid())
+  caseId      String
+  name        String
+  interest    String?
+  objective   String?
+  information String?
+  constraint  String?
+  strategy    String?
+  userId      String?
+
+  caseStudy CaseStudy @relation(fields: [caseId], references: [id], onDelete: Cascade)
+}
+
+model Assignment {
+  id          String    @id @default(uuid())
+  classId     String
+  title       String
+  description String?
+  dueAt       DateTime?
+  createdById String
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  classroom   Classroom    @relation(fields: [classId], references: [id], onDelete: Cascade)
+  createdBy   User         @relation(fields: [createdById], references: [id])
+  submissions Submission[]
+}
+
+model Submission {
+  id           String   @id @default(uuid())
+  assignmentId String
+  userId       String
+  content      String
+  feedback     String?
+  score        Int?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  assignment Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([assignmentId, userId])
+}
+
+model Publication {
+  id            String          @id @default(uuid())
+  institutionId String
+  workspaceId   String?
+  title         String
+  type          PublicationType
+  content       String
+  year          Int?
+  createdById   String
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  institution Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  workspace   Workspace?  @relation(fields: [workspaceId], references: [id])
+  createdBy   User        @relation(fields: [createdById], references: [id])
+}
+
+model KnowledgeItem {
+  id            String   @id @default(uuid())
+  institutionId String
+  workspaceId   String?
+  title         String
+  kind          String
+  summary       String?
+  tags          String   @default("[]")
+  year          Int?
+  location      String?
+  createdAt     DateTime @default(now())
+
+  institution Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  workspace   Workspace?  @relation(fields: [workspaceId], references: [id])
+}
+
+model AIConversation {
+  id          String   @id @default(uuid())
+  workspaceId String?
+  userId      String
+  title       String   @default("Asisten Riset")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace?  @relation(fields: [workspaceId], references: [id])
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages  AIMessage[]
+  actions   AIAction[]
+}
+
+model AIMessage {
+  id             String   @id @default(uuid())
+  conversationId String
+  role           String
+  content        String
+  createdAt      DateTime @default(now())
+
+  conversation AIConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+}
+
+model AIAction {
+  id             String         @id @default(uuid())
+  conversationId String
+  kind           String
+  prompt         String
+  output         String
+  status         AIActionStatus @default(PENDING)
+  targetStage    String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  conversation AIConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+}
+
+model Activity {
+  id            String   @id @default(uuid())
+  institutionId String?
+  workspaceId   String?
+  userId        String
+  action        String
+  detail        String?
+  createdAt     DateTime @default(now())
+
+  workspace Workspace? @relation(fields: [workspaceId], references: [id])
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Notification {
+  id        String           @id @default(uuid())
+  userId    String
+  type      NotificationType
+  title     String
+  body      String
+  href      String?
+  read      Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Comment {
+  id          String   @id @default(uuid())
+  workspaceId String
+  userId      String
+  targetType  String
+  targetId    String
+  body        String
+  createdAt   DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model PricingPlan {
+  id          String  @id @default(uuid())
+  slug        String  @unique
+  name        String
+  priceLabel  String
+  description String
+  features    String  @default("[]")
+  highlighted Boolean @default(false)
+  order       Int     @default(0)
+}
